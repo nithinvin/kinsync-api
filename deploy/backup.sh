@@ -10,6 +10,9 @@ BACKUP_DIR=/var/backups/kinsync
 RETENTION_DAYS=14
 
 mkdir -p "$BACKUP_DIR"
+# `find` must be able to return to its start directory. When an admin runs this through sudo, that
+# is their home directory, which `kinsync` cannot read.
+cd "$BACKUP_DIR"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 pg_dump kinsync | gzip > "$BACKUP_DIR/kinsync_${TIMESTAMP}.sql.gz"
 find "$BACKUP_DIR" -name '*.sql.gz' -mtime +"$RETENTION_DAYS" -delete
