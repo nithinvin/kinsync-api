@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Firebase service-account key: secret, lives only on the VM
+*firebase-adminsdk*.json
+fcm-service-account.json
