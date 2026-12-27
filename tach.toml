@@ -9,5 +9,9 @@ path = "internal"
 depends_on = []
 
 [[modules]]
+path = "migrations"
+depends_on = [{ path = "internal" }]
+
+[[modules]]
 path = "tests"
 depends_on = [{ path = "main" }, { path = "internal" }]

@@ -52,3 +52,15 @@ async def test_check_connection_raises_specific_error_when_unreachable() -> None
 
     with pytest.raises(DatabaseConnectionError):
         await check_connection(engine)
+
+
+@pytest.mark.asyncio
+async def test_check_connection_raises_specific_error_when_postgresql_is_stopped() -> None:
+    """Error path: a refused PostgreSQL connection also raises DatabaseConnectionError."""
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        database_url='postgresql+asyncpg://user:pass@127.0.0.1:1/kinsync',
+    )
+
+    with pytest.raises(DatabaseConnectionError):
+        await check_connection(create_engine(settings))

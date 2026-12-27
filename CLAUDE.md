@@ -2,7 +2,8 @@
 
 FastAPI backend for **KinSync** (passive daily-pattern monitor for elderly people living alone;
 VIT Chennai BACSE291 Innovative Design Project, AY 2026–27). Production:
-`https://kinsync.ddns.net` — endpoints `/health`, `/health/db`.
+`https://kinsync.ddns.net` — endpoints: see
+[README.md](README.md).
 
 ## Sibling repos (cloned side by side)
 
@@ -19,7 +20,8 @@ the matching `../kinsync-docs/plan/phase-N.md`, and `../kinsync-docs/design/api-
 - **Review before commit:** always make the changes in the working tree, summarise them and stop.
   The user reviews (and, for app changes, tests on the phone). Only after the user explicitly
   approves, commit and push. Never commit or push without that go-ahead.
-- **No `Co-Authored-By` / AI attribution trailer** in commit messages.
+- **End every commit message with a `Co-Authored-By` line** for the AI model that helped, e.g.
+  `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` (user decision 2026-12-27).
 - **Repo is public:** never write the VM IP, SSH usernames, passwords, `.env` contents or tokens
   into any file.
 - **Production VM** (Hetzner, Ubuntu 26.04): never change anything on it without asking. Read-only
@@ -32,8 +34,9 @@ the matching `../kinsync-docs/plan/phase-N.md`, and `../kinsync-docs/design/api-
 
 ```bash
 source .venv/bin/activate              # create with: python3 -m venv .venv && pip install -r requirements-dev.txt
+alembic upgrade head                   # create/update tables in DATABASE_URL
 uvicorn main:app --reload              # run locally (needs .env with DATABASE_URL)
-python3 -m pytest tests/               # tests (SQLite in-memory, no Postgres needed)
+python3 -m pytest tests/               # tests (SQLite; TEST_DATABASE_URL for Postgres)
 python3 -m pytest tests/test_health.py::test_health_returns_ok   # single test
 qa_tools/check_sanity.sh               # full quality gate — must pass before work is done
 ```
@@ -44,9 +47,11 @@ branch coverage ≥ 90% on `internal/`.
 ## Layout
 
 - `main.py` — `create_app()` factory + lifespan (settings → logging → DB engine on `app.state`)
-- `internal/` — `config.py` (pydantic-settings), `database.py`, `health.py` (router),
-  `logging_config.py`
-- `tests/` — pytest, `TestClient`, `monkeypatch.setenv('DATABASE_URL', 'sqlite+aiosqlite:///:memory:')`
+- `internal/` — `config.py`, `logging_config.py`, `database.py`, `models.py` (all tables),
+  `schemas.py`, `auth.py` (tokens, roles), `rate_limit.py`; routers `health.py`, `devices.py`,
+  `pairing.py`
+- `migrations/` — Alembic; every change in `models.py` needs a migration
+- `tests/` — pytest; `conftest.py` has the fixtures `client`, `register`, `run_statement`
 - `deploy/` — systemd unit, Caddyfile, backup script mirrored from the VM
 - `tach.toml` — module boundaries; update when adding modules
 - Details: [docs/design.md](docs/design.md), [docs/development.md](docs/development.md)

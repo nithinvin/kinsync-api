@@ -2,6 +2,10 @@
 source =
     internal
 branch = True
+# SQLAlchemy runs async database calls in greenlets, which coverage otherwise loses track of.
+concurrency =
+    greenlet
+    thread
 
 [report]
 fail_under = 90

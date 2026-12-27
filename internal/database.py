@@ -1,11 +1,19 @@
-"""Database engine creation and connectivity checks."""
+"""Database engine creation, sessions and connectivity checks."""
 
 import logging
+from collections.abc import AsyncIterator
+from typing import Annotated
 
+from fastapi import Depends, Request
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from internal.config import Settings
 
@@ -25,7 +33,22 @@ def create_engine(settings: Settings) -> AsyncEngine:
         # 'prefer' sslmode, which probes ~/.postgresql/postgresql.crt and raises PermissionError
         # under systemd's ProtectHome=true sandboxing.
         url = url.update_query_dict({'ssl': 'disable'})
-    return create_async_engine(url, pool_pre_ping=True)
+    # Statement parameters contain names and tokens, which must not appear in logged errors.
+    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
+
+
+def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Build the factory for request sessions; objects stay readable after a commit."""
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """Provide one session per request. Changes that are not committed are rolled back."""
+    async with request.app.state.session_factory() as session:
+        yield session
+
+
+SessionDependency = Annotated[AsyncSession, Depends(get_session)]
 
 
 async def check_connection(engine: AsyncEngine) -> None:
@@ -40,6 +63,7 @@ async def check_connection(engine: AsyncEngine) -> None:
     try:
         async with engine.connect() as connection:
             await connection.execute(text('SELECT 1'))
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, OSError) as exc:
+        # asyncpg raises a plain OSError when PostgreSQL refuses the connection.
         logger.error('Database connectivity check failed: %s', exc)
         raise DatabaseConnectionError('Unable to reach the database') from exc

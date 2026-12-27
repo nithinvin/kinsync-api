@@ -4,22 +4,29 @@ System-level architecture, data model and API contract are in
 [kinsync-docs/design](https://github.com/nithinvin/kinsync-docs/tree/main/design). This file only
 covers how *this* codebase is organised.
 
-## Module layout (Phase-1)
+## Module layout
 
 ```
-main.py                  App factory (create_app) + lifespan: settings, logging, DB engine
+main.py                  App factory (create_app) + lifespan: settings, logging, DB engine, sessions
 internal/
 ├── config.py            Settings (pydantic-settings) — env/.env, validated at startup
 ├── logging_config.py    Root logger setup from LOG_LEVEL
-├── database.py          Async SQLAlchemy engine factory, check_connection(), DatabaseConnectionError
-└── health.py            Router: GET /health, GET /health/db
-tests/                   pytest; SQLite in-memory via aiosqlite, FastAPI TestClient
+├── database.py          Async engine and session factories, SessionDependency, check_connection()
+├── models.py            All tables (SQLAlchemy), Role, UtcDateTime
+├── schemas.py           StrictRequest (unknown fields → 422), error bodies for OpenAPI
+├── auth.py              Device tokens, CurrentProfile / CurrentElder / CurrentCaregiver
+├── rate_limit.py        In-memory limits for registration and failed code attempts
+├── health.py            Router: GET /health, GET /health/db
+├── devices.py           Router: POST /devices/register
+└── pairing.py           Router: POST /pair, POST /pair/redeem, GET /pairings
+migrations/              Alembic environment and versions; the URL comes from DATABASE_URL
+tests/                   pytest; SQLite via aiosqlite or PostgreSQL (TEST_DATABASE_URL)
 qa_tools/                check_sanity.sh + static-analysis configs
 deploy/                  systemd unit, Caddyfile, backup script (copies of what runs on the VM)
 ```
 
-Module dependencies are enforced by `tach` (`tach.toml`): `main` → `internal`; `internal` depends
-on nothing local; `tests` → both.
+Module dependencies are enforced by `tach` (`tach.toml`): `main` and
+`migrations` → `internal`; `internal` depends on nothing local; `tests` → `main`, `internal`.
 
 ## Key design decisions
 
@@ -35,9 +42,21 @@ on nothing local; `tests` → both.
 - **`/health/db` hides causes from clients.** Returns `503 {"detail": "Database unreachable"}`;
   the underlying error is logged server-side only.
 
-## Coming in Phase-3
+- **Transactions.** Each request gets one session. A handler commits explicitly; anything not
+  committed is rolled back, so an error response never leaves half a change behind.
+- **Pairing locks the elder's profile row** before it counts caregivers or uses a code. Simultaneous
+  requests therefore cannot link a fourth caregiver or use a code twice. SQLite has no row locks, so
+  the test for this runs only on PostgreSQL.
+- **Failed code attempts are counted before the database is asked** and taken back on success.
+  Otherwise many parallel guesses could pass the check before the first failure is counted.
+- **Rate limits live in memory**, so the service must run with a single worker, and a restart clears
+  them. The client address comes from Caddy's `X-Forwarded-For`, which Uvicorn accepts only from
+  loopback. IPv6 addresses are counted per /64 network.
+- **Errors do not show statement values** (`hide_parameters`), because names and tokens must not
+  reach the log.
 
-SQLAlchemy models + Alembic migrations, auth dependency (device bearer tokens), pairing and
-heartbeat routers — see
+## Coming next in Phase-3
+
+Heartbeat, withdrawal, alerts and the scheduler — see
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md). Add new routers
 under `internal/` and update this layout and `tach.toml` together.

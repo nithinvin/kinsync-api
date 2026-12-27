@@ -23,14 +23,18 @@ This repo's own docs:
 - [`deploy/`](deploy/) — version-controlled systemd unit, Caddyfile, backup script
 - [`CONSTITUTION.md`](CONSTITUTION.md) — coding/quality/security standards for this repo
 
-## Current status: Phase-1 done (Review II)
+## Current status: Phase-3 in progress
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness → `{"status": "ok"}` |
 | GET | `/health/db` | PostgreSQL connectivity → `{"status": "ok"}` or `503` |
+| POST | `/devices/register` | Create a profile for a phone and issue its token |
+| POST | `/pair` | Elder gets a pairing code |
+| POST | `/pair/redeem` | Caregiver uses the code |
+| GET | `/pairings` | Linked caregivers or elders |
 
-Next: Phase-2 is Android-only (on-device data collection); backend pairing, auth and heartbeat come in Phase-3 — see the
+Next: heartbeat and consent withdrawal, then the scheduler and alerts — see the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md).
 
 ## Quick start
@@ -39,13 +43,14 @@ Next: Phase-2 is Android-only (on-device data collection); backend pairing, auth
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env            # set DATABASE_URL
+alembic upgrade head            # create the tables
 uvicorn main:app --reload       # http://127.0.0.1:8000/docs
 qa_tools/check_sanity.sh        # lint, types, complexity, tests + coverage
 ```
 
 ## Tech stack
 
-Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2 (async) + asyncpg, pydantic-settings, PostgreSQL.
+Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2 (async) + asyncpg, Alembic, pydantic-settings, PostgreSQL.
 
 ## License
 

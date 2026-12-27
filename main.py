@@ -13,9 +13,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from internal.config import get_settings
-from internal.database import create_engine
+from internal.database import create_engine, create_session_factory
+from internal.devices import router as devices_router
 from internal.health import router as health_router
 from internal.logging_config import configure_logging
+from internal.pairing import router as pairing_router
+from internal.rate_limit import RateLimits
 
 
 @asynccontextmanager
@@ -24,6 +27,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
     fastapi_app.state.db_engine = create_engine(settings)
+    fastapi_app.state.session_factory = create_session_factory(fastapi_app.state.db_engine)
     yield
     await fastapi_app.state.db_engine.dispose()
 
@@ -31,7 +35,10 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Factory that builds the configured FastAPI application."""
     fastapi_app = FastAPI(title='KinSync API', lifespan=lifespan)
+    fastapi_app.state.rate_limits = RateLimits()
     fastapi_app.include_router(health_router)
+    fastapi_app.include_router(devices_router)
+    fastapi_app.include_router(pairing_router)
     return fastapi_app
 
 
