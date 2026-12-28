@@ -17,7 +17,9 @@ internal/
 ├── auth.py              Device tokens, CurrentProfile / CurrentElder / CurrentCaregiver
 ├── rate_limit.py        In-memory limits for registration and failed code attempts
 ├── health.py            Router: GET /health, GET /health/db
-├── devices.py           Router: POST /devices/register
+├── profiles.py          lock_profile(): one change at a time per profile
+├── devices.py           Router: POST /devices/register, DELETE /devices/me
+├── check_ins.py         Router: POST /heartbeat
 └── pairing.py           Router: POST /pair, POST /pair/redeem, GET /pairings
 migrations/              Alembic environment and versions; the URL comes from DATABASE_URL
 tests/                   pytest; SQLite via aiosqlite or PostgreSQL (TEST_DATABASE_URL)
@@ -47,6 +49,10 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 - **Pairing locks the elder's profile row** before it counts caregivers or uses a code. Simultaneous
   requests therefore cannot link a fourth caregiver or use a code twice. SQLite has no row locks, so
   the test for this runs only on PostgreSQL.
+- **A heartbeat locks the elder's profile row** and replaces the deadline only if its sequence is
+  higher, so heartbeats that arrive late or at the same time cannot bring back an older deadline.
+- **Withdrawal deletes one row.** Foreign keys with `ON DELETE CASCADE` remove pairings, code,
+  deadline, alerts and the device token. A new table with personal data must do the same.
 - **Failed code attempts are counted before the database is asked** and taken back on success.
   Otherwise many parallel guesses could pass the check before the first failure is counted.
 - **Rate limits live in memory**, so the service must run with a single worker, and a restart clears
@@ -57,6 +63,6 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 
 ## Coming next in Phase-3
 
-Heartbeat, withdrawal, alerts and the scheduler — see
+Alerts and the scheduler — see
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md). Add new routers
 under `internal/` and update this layout and `tach.toml` together.

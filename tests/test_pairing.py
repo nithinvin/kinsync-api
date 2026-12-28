@@ -124,14 +124,14 @@ def test_code_that_ends_while_waiting_for_the_lock_is_refused(
 ) -> None:
     """Edge case: a code is checked again after the elder's profile is locked."""
     code = _create_code(client, register('elder'))
-    lock_profile = pairing._lock_profile  # pylint: disable=protected-access
+    lock_profile = pairing.lock_profile
 
     async def _lock_slowly(session: AsyncSession, profile_id: UUID) -> Profile | None:
         profile = await lock_profile(session, profile_id)
         await session.execute(delete(PairingCode))
         return profile
 
-    monkeypatch.setattr(pairing, '_lock_profile', _lock_slowly)
+    monkeypatch.setattr(pairing, 'lock_profile', _lock_slowly)
 
     assert _redeem(client, register('caregiver'), code).status_code == 404
 

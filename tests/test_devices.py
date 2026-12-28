@@ -1,12 +1,22 @@
 """Tests for internal.devices and the token check in internal.auth."""
 
 import hashlib
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, insert, select
 
-from internal.models import Device, Profile
+from internal.models import (
+    Alert,
+    AlertDelivery,
+    CheckIn,
+    Device,
+    Pairing,
+    PairingCode,
+    Profile,
+    utc_now,
+)
 from tests.conftest import Register, RunStatement
 
 
@@ -122,3 +132,70 @@ def test_token_of_deleted_profile_is_refused(
     run_statement(delete(Profile))
 
     assert client.get('/pairings', headers=headers).status_code == 401
+
+
+def _pair(client: TestClient, elder: dict[str, str], caregiver: dict[str, str]) -> None:
+    """Link the two profiles."""
+    code = client.post('/pair', headers=elder).json()['code']
+    response = client.post('/pair/redeem', headers=caregiver, json={'code': code})
+    assert response.status_code == 200
+
+
+def test_elder_withdraws_everything(
+    client: TestClient, register: Register, run_statement: RunStatement
+) -> None:
+    """FR-7.3: profile, pairings, code, deadline and alerts are gone; the caregiver stays."""
+    elder, caregiver = register('elder', 'Amma'), register('caregiver', 'Priya')
+    _pair(client, elder, caregiver)
+    client.post('/pair', headers=elder)
+    deadline = (utc_now() + timedelta(hours=20)).isoformat()
+    client.post('/heartbeat', headers=elder, json={'sequence': 1, 'next_deadline_at': deadline})
+    profile_ids = {row.role: row.id for row in run_statement(select(Profile.role, Profile.id))}
+    run_statement(
+        insert(Alert).values(
+            elder_id=profile_ids['elder'],
+            alert_type='no_activity',
+            status='open',
+            missed_deadline_at=utc_now(),
+        )
+    )
+    alert_id = run_statement(select(Alert.id))[0].id
+    run_statement(
+        insert(AlertDelivery).values(
+            alert_id=alert_id, caregiver_id=profile_ids['caregiver'], attempts=0
+        )
+    )
+
+    response = client.delete('/devices/me', headers=elder)
+
+    assert response.status_code == 204
+    assert response.content == b''
+    for table in (Pairing, PairingCode, CheckIn, Alert, AlertDelivery):
+        assert not run_statement(select(table)), table.__tablename__
+    assert [row.role for row in run_statement(select(Profile.role))] == ['caregiver']
+    assert client.get('/pairings', headers=caregiver).json() == {'pairings': []}
+
+
+def test_caregiver_withdraws_only_themselves(client: TestClient, register: Register) -> None:
+    """Happy path: the elder and the other caregiver stay linked."""
+    elder, priya, arun = (
+        register('elder', 'Amma'),
+        register('caregiver', 'Priya'),
+        register('caregiver', 'Arun'),
+    )
+    _pair(client, elder, priya)
+    _pair(client, elder, arun)
+
+    assert client.delete('/devices/me', headers=priya).status_code == 204
+
+    pairings = client.get('/pairings', headers=elder).json()['pairings']
+    assert [pairing['profile']['display_name'] for pairing in pairings] == ['Arun']
+
+
+def test_repeated_withdrawal_gets_401(client: TestClient, register: Register) -> None:
+    """Edge case: the token stops working at once, so a repeated call gets 401."""
+    elder = register('elder')
+
+    assert client.delete('/devices/me', headers=elder).status_code == 204
+    assert client.delete('/devices/me', headers=elder).status_code == 401
+    assert client.post('/pair', headers=elder).status_code == 401

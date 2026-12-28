@@ -1,4 +1,4 @@
-"""Device registration: creates a profile and issues its token."""
+"""Device registration and withdrawal: creates a profile with its token, or deletes it."""
 
 import logging
 import unicodedata
@@ -7,8 +7,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, StringConstraints
+from sqlalchemy import delete
 
-from internal.auth import create_device_token, hash_device_token
+from internal.auth import CurrentProfile, create_device_token, hash_device_token
 from internal.database import SessionDependency
 from internal.models import DISPLAY_NAME_MAX_LENGTH, Device, Profile, Role
 from internal.rate_limit import ClientAddress, RateLimitsDependency
@@ -89,3 +90,15 @@ async def register_device(
     await session.commit()
     logger.info('Registered profile %s as %s', profile.id, registration.role)
     return RegisterResponse(profile_id=profile.id, role=registration.role, token=token)
+
+
+@router.delete(
+    '/me',
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(status.HTTP_401_UNAUTHORIZED),
+)
+async def withdraw_device(profile: CurrentProfile, session: SessionDependency) -> None:
+    """Delete the caller's profile; the database deletes everything linked to it (FR-7.3)."""
+    await session.execute(delete(Profile).where(Profile.id == profile.id))
+    await session.commit()
+    logger.info('Deleted profile %s', profile.id)

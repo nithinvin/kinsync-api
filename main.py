@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from internal.check_ins import router as check_ins_router
 from internal.config import get_settings
 from internal.database import create_engine, create_session_factory
 from internal.devices import router as devices_router
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     fastapi_app.include_router(health_router)
     fastapi_app.include_router(devices_router)
     fastapi_app.include_router(pairing_router)
+    fastapi_app.include_router(check_ins_router)
     return fastapi_app
 
 

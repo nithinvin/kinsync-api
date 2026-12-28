@@ -30,6 +30,15 @@ def hash_device_token(token: str) -> str:
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
+def invalid_token_error() -> HTTPException:
+    """Return the error for a token that is missing, unknown or deleted."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail='Invalid or missing device token',
+        headers={'WWW-Authenticate': 'Bearer'},
+    )
+
+
 async def get_current_profile(
     session: SessionDependency,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
@@ -47,11 +56,7 @@ async def get_current_profile(
             .where(Device.token_hash == hash_device_token(credentials.credentials))
         )
     if profile is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail='Invalid or missing device token',
-            headers={'WWW-Authenticate': 'Bearer'},
-        )
+        raise invalid_token_error()
     return profile
 
 

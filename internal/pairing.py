@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from internal.auth import CurrentCaregiver, CurrentElder, CurrentProfile
 from internal.database import SessionDependency
 from internal.models import PAIRING_CODE_LENGTH, Pairing, PairingCode, Profile, Role, utc_now
+from internal.profiles import lock_profile
 from internal.rate_limit import ClientAddress, RateLimitsDependency
 from internal.schemas import StrictRequest, error_responses
 
@@ -75,14 +76,6 @@ class PairingsResponse(BaseModel):
 def _generate_code() -> str:
     """Return a random code with leading zeros."""
     return f'{secrets.randbelow(10**PAIRING_CODE_LENGTH):0{PAIRING_CODE_LENGTH}d}'
-
-
-async def _lock_profile(session: AsyncSession, profile_id: UUID) -> Profile | None:
-    """Lock a profile row until the transaction ends; None if it no longer exists."""
-    profile: Profile | None = await session.scalar(
-        select(Profile).where(Profile.id == profile_id).with_for_update()
-    )
-    return profile
 
 
 async def _require_free_place(session: AsyncSession, elder_id: UUID) -> None:
@@ -149,7 +142,7 @@ async def create_pairing_code(
     Raises:
         HTTPException: with status 409 if three caregivers are already linked.
     """
-    await _lock_profile(session, elder.id)
+    await lock_profile(session, elder.id)
     await _require_free_place(session, elder.id)
     pairing_code = await _replace_code(session, elder.id)
     await session.commit()
@@ -165,7 +158,7 @@ async def _use_code(session: AsyncSession, code: str) -> Profile:
     """
     valid_code = and_(PairingCode.code == code, PairingCode.expires_at > utc_now())
     elder_id = await session.scalar(select(PairingCode.elder_id).where(valid_code))
-    elder = await _lock_profile(session, elder_id) if elder_id else None
+    elder = await lock_profile(session, elder_id) if elder_id else None
     if elder is not None:
         # The code may have been used or replaced while this request waited for the lock.
         used_code = await session.scalar(
