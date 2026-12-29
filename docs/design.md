@@ -81,6 +81,6 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 
 ## Coming next in Phase-3
 
-Alerts in the Android app and vacation mode; the backend needs no change for the latter. See the
+Vacation mode in the Android app; the backend needs no change for it. See the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md). Add new routers
 under `internal/` and update this layout and `tach.toml` together.
