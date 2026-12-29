@@ -1,4 +1,4 @@
-"""Device registration and withdrawal: creates a profile with its token, or deletes it."""
+"""Device registration, push tokens and withdrawal."""
 
 import logging
 import unicodedata
@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, StringConstraints
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 
 from internal.auth import CurrentProfile, create_device_token, hash_device_token
 from internal.database import SessionDependency
@@ -51,6 +51,12 @@ class RegisterRequest(StrictRequest):
     fcm_token: FcmToken | None = None
 
 
+class PushTokenRequest(StrictRequest):
+    """The current push token of this app install."""
+
+    fcm_token: FcmToken
+
+
 class RegisterResponse(BaseModel):
     """The new profile and its token, which is shown only once."""
 
@@ -90,6 +96,22 @@ async def register_device(
     await session.commit()
     logger.info('Registered profile %s as %s', profile.id, registration.role)
     return RegisterResponse(profile_id=profile.id, role=registration.role, token=token)
+
+
+@router.put(
+    '/me/push-token',
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(status.HTTP_401_UNAUTHORIZED),
+)
+async def replace_push_token(
+    push_token: PushTokenRequest, profile: CurrentProfile, session: SessionDependency
+) -> None:
+    """Store the token under which Firebase reaches this phone (FR-5.1)."""
+    await session.execute(
+        update(Device).where(Device.profile_id == profile.id).values(fcm_token=push_token.fcm_token)
+    )
+    await session.commit()
+    logger.info('Replaced the push token of profile %s', profile.id)
 
 
 @router.delete(

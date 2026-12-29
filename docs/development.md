@@ -24,6 +24,7 @@ Loaded from environment variables or `.env`; validated at startup (fails fast if
 |---|---|---|
 | `DATABASE_URL` | yes | `postgresql+asyncpg://kinsync:changeme@localhost:5432/kinsync` |
 | `LOG_LEVEL` | no (`INFO`) | `DEBUG` |
+| `FCM_CREDENTIALS_FILE` | no (no pushes) | `/path/to/fcm-service-account.json` |
 
 `.env` is gitignored. Never commit real credentials.
 
@@ -56,8 +57,8 @@ Configs live in `qa_tools/static_analysis/` (`pylintrc`, `pylintrc_tests`, `mypy
 
 ### Tests on PostgreSQL
 
-Run these before committing a change to `models.py`, `migrations/` or `pairing.py`. The tests drop
-all tables, so the database name must end with `_test`.
+Run these before committing a change to `models.py`, `migrations/`, `pairing.py`,
+`check_ins.py`, `escalation.py` or `alerts.py`. The tests drop all tables, so the database name must end with `_test`.
 
 ```bash
 podman run -d --name kinsync-test-pg -e POSTGRES_USER=kinsync -e POSTGRES_PASSWORD=localtest \

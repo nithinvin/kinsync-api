@@ -49,9 +49,11 @@ branch coverage ≥ 90% on `internal/`.
 - `main.py` — `create_app()` factory + lifespan (settings → logging → DB engine on `app.state`)
 - `internal/` — `config.py`, `logging_config.py`, `database.py`, `models.py` (all tables),
   `schemas.py`, `auth.py` (tokens, roles), `rate_limit.py`; `profiles.py` (row lock);
-  routers `health.py`, `devices.py`, `pairing.py`, `check_ins.py`
+  `scheduler.py` → `escalation.py` (missed deadlines, retries) → `push.py` (FCM);
+  routers `health.py`, `devices.py`, `pairing.py`, `check_ins.py`, `alerts.py`
 - `migrations/` — Alembic; every change in `models.py` needs a migration
 - `tests/` — pytest; `conftest.py` has the fixtures `client`, `register`, `run_statement`
+  and the helper `pair`
 - `deploy/` — systemd unit, Caddyfile, backup script mirrored from the VM
 - `tach.toml` — module boundaries; update when adding modules
 - Details: [docs/design.md](docs/design.md), [docs/development.md](docs/development.md)

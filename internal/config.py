@@ -1,6 +1,6 @@
 """Application configuration loaded and validated from the environment."""
 
-from pydantic import Field
+from pydantic import Field, FilePath
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,10 @@ class Settings(BaseSettings):
         'e.g. postgresql+asyncpg://user:pass@host/kinsync',
     )
     log_level: str = Field(default='INFO', description='Root logger level')
+    fcm_credentials_file: FilePath | None = Field(
+        default=None,
+        description='Firebase service-account key (JSON); without it no pushes are sent',
+    )
 
 
 def get_settings() -> Settings:

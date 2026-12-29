@@ -21,7 +21,7 @@ from internal.database import SessionDependency
 from internal.models import PAIRING_CODE_LENGTH, Pairing, PairingCode, Profile, Role, utc_now
 from internal.profiles import lock_profile
 from internal.rate_limit import ClientAddress, RateLimitsDependency
-from internal.schemas import StrictRequest, error_responses
+from internal.schemas import LinkedProfile, StrictRequest, error_responses
 
 MAX_CAREGIVERS_PER_ELDER = 3
 PAIRING_CODE_LIFETIME = timedelta(minutes=10)
@@ -43,13 +43,6 @@ class RedeemRequest(StrictRequest):
     """The code as entered by the caregiver."""
 
     code: Annotated[str, StringConstraints(pattern=rf'^[0-9]{{{PAIRING_CODE_LENGTH}}}$')]
-
-
-class LinkedProfile(BaseModel):
-    """The person at the other end of a pairing."""
-
-    id: UUID
-    display_name: str
 
 
 class RedeemResponse(BaseModel):

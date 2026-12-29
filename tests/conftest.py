@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Executable, event, make_url
 from sqlalchemy.engine import Engine, Row
 
-from internal.config import get_settings
+from internal.config import Settings, get_settings
 from internal.database import create_engine
 from internal.models import Base
 from main import create_app
@@ -60,6 +60,9 @@ def fixture_database_url(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str
     if not (make_url(url).database or '').endswith('_test'):
         pytest.exit('TEST_DATABASE_URL must name a database that ends with _test')
     monkeypatch.setenv('DATABASE_URL', url)
+    # A developer's real push key must never be used by a test.
+    monkeypatch.delenv('FCM_CREDENTIALS_FILE', raising=False)
+    monkeypatch.setitem(Settings.model_config, 'env_file', None)
     return url
 
 
@@ -98,3 +101,10 @@ def fixture_register(app: FastAPI, client: TestClient) -> Register:
         return {'Authorization': f'Bearer {response.json()["token"]}'}
 
     return _register
+
+
+def pair(client: TestClient, elder: dict[str, str], caregiver: dict[str, str]) -> None:
+    """Link the two profiles."""
+    code = client.post('/pair', headers=elder).json()['code']
+    response = client.post('/pair/redeem', headers=caregiver, json={'code': code})
+    assert response.status_code == 200

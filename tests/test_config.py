@@ -1,5 +1,7 @@
 """Tests for internal.config."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -39,3 +41,15 @@ def test_settings_rejects_empty_database_url(monkeypatch: pytest.MonkeyPatch) ->
     """Malformed input: an empty DATABASE_URL is rejected rather than silently accepted."""
     with pytest.raises(ValidationError):
         Settings(_env_file=None, database_url='')  # type: ignore[call-arg]
+
+
+def test_push_credentials_are_optional(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Edge case: no key file is fine, but a configured one must exist."""
+    monkeypatch.setenv('DATABASE_URL', 'postgresql+asyncpg://user:pass@localhost/kinsync')
+    monkeypatch.delenv('FCM_CREDENTIALS_FILE', raising=False)
+    assert Settings(_env_file=None).fcm_credentials_file is None  # type: ignore[call-arg]
+
+    for invalid in (str(tmp_path / 'missing.json'), str(tmp_path), ''):
+        monkeypatch.setenv('FCM_CREDENTIALS_FILE', invalid)
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)  # type: ignore[call-arg]

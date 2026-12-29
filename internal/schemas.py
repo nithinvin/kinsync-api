@@ -1,5 +1,7 @@
 """Shared building blocks for request and response bodies."""
 
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -7,6 +9,13 @@ class StrictRequest(BaseModel):
     """Base for request bodies; unknown fields are rejected so raw data cannot slip in."""
 
     model_config = ConfigDict(extra='forbid')
+
+
+class LinkedProfile(BaseModel):
+    """The person at the other end of a pairing."""
+
+    id: UUID
+    display_name: str
 
 
 class ErrorResponse(BaseModel):

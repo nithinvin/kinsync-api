@@ -17,7 +17,7 @@ from internal.models import (
     Profile,
     utc_now,
 )
-from tests.conftest import Register, RunStatement
+from tests.conftest import Register, RunStatement, pair
 
 
 def test_register_creates_profile_and_returns_token(
@@ -134,19 +134,12 @@ def test_token_of_deleted_profile_is_refused(
     assert client.get('/pairings', headers=headers).status_code == 401
 
 
-def _pair(client: TestClient, elder: dict[str, str], caregiver: dict[str, str]) -> None:
-    """Link the two profiles."""
-    code = client.post('/pair', headers=elder).json()['code']
-    response = client.post('/pair/redeem', headers=caregiver, json={'code': code})
-    assert response.status_code == 200
-
-
 def test_elder_withdraws_everything(
     client: TestClient, register: Register, run_statement: RunStatement
 ) -> None:
     """FR-7.3: profile, pairings, code, deadline and alerts are gone; the caregiver stays."""
     elder, caregiver = register('elder', 'Amma'), register('caregiver', 'Priya')
-    _pair(client, elder, caregiver)
+    pair(client, elder, caregiver)
     client.post('/pair', headers=elder)
     deadline = (utc_now() + timedelta(hours=20)).isoformat()
     client.post('/heartbeat', headers=elder, json={'sequence': 1, 'next_deadline_at': deadline})
@@ -183,8 +176,8 @@ def test_caregiver_withdraws_only_themselves(client: TestClient, register: Regis
         register('caregiver', 'Priya'),
         register('caregiver', 'Arun'),
     )
-    _pair(client, elder, priya)
-    _pair(client, elder, arun)
+    pair(client, elder, priya)
+    pair(client, elder, arun)
 
     assert client.delete('/devices/me', headers=priya).status_code == 204
 
@@ -199,3 +192,45 @@ def test_repeated_withdrawal_gets_401(client: TestClient, register: Register) ->
     assert client.delete('/devices/me', headers=elder).status_code == 204
     assert client.delete('/devices/me', headers=elder).status_code == 401
     assert client.post('/pair', headers=elder).status_code == 401
+
+
+@pytest.mark.parametrize('role', ['elder', 'caregiver'])
+def test_push_token_is_replaced(
+    client: TestClient, register: Register, run_statement: RunStatement, role: str
+) -> None:
+    """FR-5.1: the newest token of the caller is stored; other phones keep theirs."""
+    register('caregiver', 'Arun')
+    headers = register(role)
+
+    for token in ('first:token', 'second:token'):
+        response = client.put('/devices/me/push-token', headers=headers, json={'fcm_token': token})
+        assert response.status_code == 204
+        assert response.content == b''
+
+    tokens = [row.fcm_token for row in run_statement(select(Device.fcm_token))]
+    assert sorted(tokens, key=str) == [None, 'second:token']
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        {},
+        {'fcm_token': None},
+        {'fcm_token': ''},
+        {'fcm_token': 'has space'},
+        {'fcm_token': 'x' * 4097},
+        {'fcm_token': 'a:b', 'phone_number': '123'},
+    ],
+)
+def test_push_token_rejects_invalid_input(
+    client: TestClient, register: Register, body: dict[str, object]
+) -> None:
+    """Malformed input: missing or bad tokens and unknown fields get 422."""
+    response = client.put('/devices/me/push-token', headers=register('caregiver'), json=body)
+
+    assert response.status_code == 422
+
+
+def test_push_token_needs_a_device_token(client: TestClient) -> None:
+    """Error path: an unknown caller gets 401."""
+    assert client.put('/devices/me/push-token', json={'fcm_token': 'a:b'}).status_code == 401

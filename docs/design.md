@@ -13,13 +13,17 @@ internal/
 ├── logging_config.py    Root logger setup from LOG_LEVEL
 ├── database.py          Async engine and session factories, SessionDependency, check_connection()
 ├── models.py            All tables (SQLAlchemy), Role, UtcDateTime
-├── schemas.py           StrictRequest (unknown fields → 422), error bodies for OpenAPI
+├── schemas.py           StrictRequest (unknown fields → 422), LinkedProfile, error bodies for OpenAPI
 ├── auth.py              Device tokens, CurrentProfile / CurrentElder / CurrentCaregiver
 ├── rate_limit.py        In-memory limits for registration and failed code attempts
 ├── health.py            Router: GET /health, GET /health/db
 ├── profiles.py          lock_profile(): one change at a time per profile
-├── devices.py           Router: POST /devices/register, DELETE /devices/me
+├── devices.py           Router: POST /devices/register, PUT /devices/me/push-token, DELETE /devices/me
 ├── check_ins.py         Router: POST /heartbeat
+├── alerts.py            Router: GET /alerts, GET /alerts/{id}, POST /alerts/{id}/acknowledge
+├── scheduler.py         Background task: one escalation check per minute
+├── escalation.py        Missed deadlines → alerts → pushes with retries
+├── push.py              Firebase Cloud Messaging client
 └── pairing.py           Router: POST /pair, POST /pair/redeem, GET /pairings
 migrations/              Alembic environment and versions; the URL comes from DATABASE_URL
 tests/                   pytest; SQLite via aiosqlite or PostgreSQL (TEST_DATABASE_URL)
@@ -51,6 +55,20 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
   the test for this runs only on PostgreSQL.
 - **A heartbeat locks the elder's profile row** and replaces the deadline only if its sequence is
   higher, so heartbeats that arrive late or at the same time cannot bring back an older deadline.
+- **The scheduler runs in the API process**, started and stopped by the lifespan handler. Alerts wait
+  until 15 minutes after a service start, so phones can first deliver heartbeats that failed while the
+  service was down. The loop catches every exception on purpose, against the usual rule: if it stopped,
+  no family would be alerted any more and nobody would notice.
+- **Opening an alert takes the same lock as a heartbeat** and looks at the deadline again, so a
+  heartbeat that arrives in time always wins. The unique key on elder and deadline is the second guard.
+- **A push attempt is stored before it is made.** A crash in between costs one attempt instead of
+  causing endless ones. If the push had arrived anyway, the repeated one replaces it on the phone,
+  because both have the alert id as their tag. No transaction is open while waiting for Google.
+- **Only `UNREGISTERED` deletes a push token**, and only if the app has not sent a new one meanwhile.
+  Every other answer counts as a failed attempt.
+- **`google-auth` and `requests` instead of the Firebase Admin SDK**, because one HTTP call is all that
+  is needed. Both block, so the call runs in a thread.
+- **Resolving is one conditional `UPDATE`**, so the first of several simultaneous calls wins.
 - **Withdrawal deletes one row.** Foreign keys with `ON DELETE CASCADE` remove pairings, code,
   deadline, alerts and the device token. A new table with personal data must do the same.
 - **Failed code attempts are counted before the database is asked** and taken back on success.
@@ -63,6 +81,6 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 
 ## Coming next in Phase-3
 
-Alerts and the scheduler — see
+Alerts in the Android app and vacation mode; the backend needs no change for the latter. See the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md). Add new routers
 under `internal/` and update this layout and `tach.toml` together.

@@ -30,13 +30,19 @@ This repo's own docs:
 | GET | `/health` | Liveness → `{"status": "ok"}` |
 | GET | `/health/db` | PostgreSQL connectivity → `{"status": "ok"}` or `503` |
 | POST | `/devices/register` | Create a profile for a phone and issue its token |
+| PUT | `/devices/me/push-token` | Store the phone's Firebase token |
 | DELETE | `/devices/me` | Withdraw: delete the profile and everything linked to it |
 | POST | `/pair` | Elder gets a pairing code |
 | POST | `/pair/redeem` | Caregiver uses the code |
 | GET | `/pairings` | Linked caregivers or elders |
 | POST | `/heartbeat` | Elder reports activity and the next check-in deadline |
+| GET | `/alerts`, `/alerts/{id}` | Caregiver sees alerts of linked elders |
+| POST | `/alerts/{id}/acknowledge` | Caregiver resolves an alert |
 
-Next: the scheduler and alerts — see the
+Inside the same process a scheduler looks for missed deadlines every minute, opens alerts and pushes
+them to the caregivers.
+
+Next: alerts in the Android app — see the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md).
 
 ## Quick start
@@ -52,7 +58,8 @@ qa_tools/check_sanity.sh        # lint, types, complexity, tests + coverage
 
 ## Tech stack
 
-Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2 (async) + asyncpg, Alembic, pydantic-settings, PostgreSQL.
+Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2 (async) + asyncpg, Alembic, pydantic-settings, PostgreSQL,
+google-auth + requests (Firebase Cloud Messaging).
 
 ## License
 

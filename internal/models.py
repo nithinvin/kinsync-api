@@ -40,6 +40,19 @@ class Role(StrEnum):
     CAREGIVER = 'caregiver'
 
 
+class AlertType(StrEnum):
+    """Why an alert was opened."""
+
+    NO_ACTIVITY = 'no_activity'
+
+
+class AlertStatus(StrEnum):
+    """An alert stays open until a caregiver resolves it."""
+
+    OPEN = 'open'
+    RESOLVED = 'resolved'
+
+
 class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=too-many-ancestors
     """A timestamp that is always timezone-aware and in UTC.
 
@@ -184,4 +197,6 @@ class AlertDelivery(Base):
         ForeignKey(PROFILE_ID_COLUMN, ondelete='CASCADE'), primary_key=True, index=True
     )
     attempts: Mapped[int] = mapped_column(default=0)
+    # Empty once the push was sent or given up.
+    next_attempt_at: Mapped[datetime | None] = mapped_column(UtcDateTime, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
