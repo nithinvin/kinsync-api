@@ -20,7 +20,7 @@ from internal.models import (
     Profile,
     utc_now,
 )
-from internal.profiles import lock_profile
+from internal.profiles import forget_push_token, lock_profile
 from internal.push import AlertPush, PushError, PushSender, UnregisteredTokenError
 
 # The pause after each failed attempt; the last attempt has none (kinsync-docs api-contract.md, §5).
@@ -162,20 +162,10 @@ async def _send_push(session: AsyncSession, sender: PushSender, due_push: _DuePu
             exc,
         )
         if isinstance(exc, UnregisteredTokenError):
-            await _forget_token(session, due_push)
+            await forget_push_token(session, caregiver_id, due_push.fcm_token)
         return
     await _update_delivery(session, due_push, sent_at=utc_now(), next_attempt_at=None)
     logger.info('Pushed alert %s to caregiver %s', alert_id, caregiver_id)
-
-
-async def _forget_token(session: AsyncSession, due_push: _DuePush) -> None:
-    """Delete an unregistered token, unless the app has sent a new one in the meantime."""
-    await session.execute(
-        update(Device)
-        .where(Device.profile_id == due_push.caregiver_id, Device.fcm_token == due_push.fcm_token)
-        .values(fcm_token=None)
-    )
-    await session.commit()
 
 
 async def send_due_pushes(session_factory: SessionFactory, sender: PushSender) -> None:

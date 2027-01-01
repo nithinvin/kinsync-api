@@ -94,6 +94,21 @@ def test_push_has_the_agreed_content() -> None:
     }
 
 
+def test_last_active_request_is_silent() -> None:
+    """Happy path: no text, no name and no time; only what the app needs to answer."""
+    session = FakeSession()
+
+    asyncio.run(FcmSender(session, 'kinsync-test').request_last_active('phone:token'))
+
+    assert session.calls[0][1]['json'] == {
+        'message': {
+            'token': 'phone:token',
+            'data': {'type': 'last_active_request'},
+            'android': {'priority': 'HIGH', 'ttl': '300s'},
+        }
+    }
+
+
 def test_unregistered_token_is_recognised() -> None:
     """Error path: the app was removed from the phone."""
     with pytest.raises(UnregisteredTokenError):

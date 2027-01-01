@@ -18,7 +18,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from internal.auth import CurrentCaregiver, CurrentElder, CurrentProfile
 from internal.database import SessionDependency
-from internal.models import PAIRING_CODE_LENGTH, Pairing, PairingCode, Profile, Role, utc_now
+from internal.models import (
+    PAIRING_CODE_LENGTH,
+    LastActive,
+    Pairing,
+    PairingCode,
+    Profile,
+    Role,
+    utc_now,
+)
 from internal.profiles import lock_profile
 from internal.rate_limit import ClientAddress, RateLimitsDependency
 from internal.schemas import LinkedProfile, StrictRequest, error_responses
@@ -52,12 +60,21 @@ class RedeemResponse(BaseModel):
     elder: LinkedProfile
 
 
+class LastActiveItem(BaseModel):
+    """When the elder last used the phone, and when the phone last said so."""
+
+    at: datetime
+    reported_at: datetime
+
+
 class PairingItem(BaseModel):
     """One pairing as seen by the caller."""
 
     id: UUID
     profile: LinkedProfile
     paired_at: datetime
+    last_active: LastActiveItem | None
+    last_checked_at: datetime | None
 
 
 class PairingsResponse(BaseModel):
@@ -218,6 +235,24 @@ async def redeem_pairing_code(
     )
 
 
+def _describe_pairing(
+    pairing: Pairing, other: Profile, last_active: LastActive | None
+) -> PairingItem:
+    """Return a pairing with the last active time, which only the caregiver gets (FR-9.2)."""
+    item = PairingItem(
+        id=pairing.id,
+        profile=LinkedProfile(id=other.id, display_name=other.display_name),
+        paired_at=pairing.paired_at,
+        last_active=None,
+        last_checked_at=pairing.last_checked_at,
+    )
+    if last_active is not None and other.role == Role.ELDER:
+        item.last_active = LastActiveItem(
+            at=last_active.last_active_at, reported_at=last_active.reported_at
+        )
+    return item
+
+
 @router.get(
     '/pairings',
     responses=error_responses(status.HTTP_401_UNAUTHORIZED),
@@ -228,18 +263,14 @@ async def list_pairings(profile: CurrentProfile, session: SessionDependency) -> 
     if profile.role == Role.CAREGIVER:
         own_column, other_column = other_column, own_column
     rows = await session.execute(
-        select(Pairing, Profile)
+        select(Pairing, Profile, LastActive)
         .join(Profile, Profile.id == other_column)
+        .outerjoin(LastActive, LastActive.elder_id == Pairing.elder_id)
         .where(own_column == profile.id)
         .order_by(Pairing.paired_at, Pairing.id)
     )
     return PairingsResponse(
         pairings=[
-            PairingItem(
-                id=pairing.id,
-                profile=LinkedProfile(id=other.id, display_name=other.display_name),
-                paired_at=pairing.paired_at,
-            )
-            for pairing, other in rows
+            _describe_pairing(pairing, other, last_active) for pairing, other, last_active in rows
         ]
     )

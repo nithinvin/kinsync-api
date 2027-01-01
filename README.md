@@ -1,7 +1,7 @@
 # kinsync-api
 
 FastAPI backend for **KinSync** — a passive daily-pattern monitor for elderly people living
-alone. It stores pairings and derived heartbeats and acts as the dead-man's switch that alerts
+alone. It stores pairings, derived heartbeats and one last active time per elder, and acts as the dead-man's switch that alerts
 caregivers when an elder's phone goes quiet. Raw activity data never reaches this service.
 
 Live at **`https://kinsync.ddns.net`** (Hetzner VM, Caddy → Uvicorn → PostgreSQL).
@@ -34,15 +34,17 @@ This repo's own docs:
 | DELETE | `/devices/me` | Withdraw: delete the profile and everything linked to it |
 | POST | `/pair` | Elder gets a pairing code |
 | POST | `/pair/redeem` | Caregiver uses the code |
-| GET | `/pairings` | Linked caregivers or elders |
+| GET | `/pairings` | Linked caregivers or elders, with the last active time for caregivers |
 | POST | `/heartbeat` | Elder reports activity and the next check-in deadline |
+| PUT, DELETE | `/last-active` | Elder's phone reports when it was last used, or stops sharing it |
+| POST | `/last-active/{elder_id}/check` | Caregiver asks the elder's phone for the current time |
 | GET | `/alerts`, `/alerts/{id}` | Caregiver sees alerts of linked elders |
 | POST | `/alerts/{id}/acknowledge` | Caregiver resolves an alert |
 
 Inside the same process a scheduler looks for missed deadlines every minute, opens alerts and pushes
 them to the caregivers.
 
-Next: alerts in the Android app — see the
+Next: the last active time in the Android app — see the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md).
 
 ## Quick start

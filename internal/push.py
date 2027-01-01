@@ -1,4 +1,4 @@
-"""Push messages to caregiver phones through Firebase Cloud Messaging (HTTP v1 API)."""
+"""Push messages to phones through Firebase Cloud Messaging (HTTP v1 API)."""
 
 import asyncio
 import json
@@ -20,6 +20,9 @@ UNREGISTERED_ERROR_CODE = 'UNREGISTERED'
 
 # The caregiver app creates this notification channel (kinsync-docs api-contract.md, section 5).
 ANDROID_CHANNEL_ID = 'family_alerts'
+
+# After this time another check is allowed, so an older one need not be delivered any more.
+LAST_ACTIVE_REQUEST_LIFETIME = '300s'
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,18 @@ class PushSender(Protocol):  # pylint: disable=too-few-public-methods
         """
 
 
+class LastActiveRequester(Protocol):  # pylint: disable=too-few-public-methods
+    """Asks an elder's phone to report when it was last used."""
+
+    async def request_last_active(self, fcm_token: str) -> None:
+        """Send the silent push.
+
+        Raises:
+            UnregisteredTokenError: if the token can never be used again.
+            PushError: if the push was not accepted for another reason.
+        """
+
+
 def _build_message(fcm_token: str, push: AlertPush) -> dict[str, object]:
     """Return the request body; the tag lets a repeated push replace the first one."""
     alert_id = str(push.alert_id)
@@ -81,6 +96,17 @@ def _build_message(fcm_token: str, push: AlertPush) -> dict[str, object]:
     }
 
 
+def _build_last_active_request(fcm_token: str) -> dict[str, object]:
+    """Return the request body of a push that shows nothing and carries no personal data."""
+    return {
+        'message': {
+            'token': fcm_token,
+            'data': {'type': 'last_active_request'},
+            'android': {'priority': 'HIGH', 'ttl': LAST_ACTIVE_REQUEST_LIFETIME},
+        }
+    }
+
+
 def _read_error_code(response: requests.Response) -> str | None:
     """Return the FCM error code from an error response, or None if there is none."""
     try:
@@ -95,7 +121,7 @@ def _read_error_code(response: requests.Response) -> str | None:
     return None
 
 
-class FcmSender:  # pylint: disable=too-few-public-methods
+class FcmSender:
     """Sends pushes with the credentials of a Firebase service account."""
 
     def __init__(self, session: requests.Session, project_id: str) -> None:
@@ -110,6 +136,15 @@ class FcmSender:  # pylint: disable=too-few-public-methods
             PushError: if FCM could not be reached or refused the push.
         """
         await asyncio.to_thread(self._post, _build_message(fcm_token, push))
+
+    async def request_last_active(self, fcm_token: str) -> None:
+        """Send the silent push to an elder's phone without blocking the event loop.
+
+        Raises:
+            UnregisteredTokenError: if the app was removed from the phone.
+            PushError: if FCM could not be reached or refused the push.
+        """
+        await asyncio.to_thread(self._post, _build_last_active_request(fcm_token))
 
     def _post(self, message: dict[str, object]) -> None:
         """Post one message and check the answer.
@@ -130,7 +165,7 @@ class FcmSender:  # pylint: disable=too-few-public-methods
         raise PushError(f'FCM answered {response.status_code} ({error_code})')
 
 
-def create_push_sender(credentials_file: Path | None) -> PushSender | None:
+def create_push_sender(credentials_file: Path | None) -> FcmSender | None:
     """Build the sender from a service-account key file; None if no file is configured.
 
     Raises:

@@ -151,6 +151,7 @@ class Pairing(Base):
         ForeignKey(PROFILE_ID_COLUMN, ondelete='CASCADE'), index=True
     )
     paired_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class CheckIn(Base):
@@ -164,6 +165,18 @@ class CheckIn(Base):
     sequence: Mapped[int] = mapped_column(BigInteger)
     next_deadline_at: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
     received_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class LastActive(Base):
+    """When an elder last used the phone; no row means that nothing is shared (ADR-0008)."""
+
+    __tablename__ = 'last_active'
+
+    elder_id: Mapped[UUID] = mapped_column(
+        ForeignKey(PROFILE_ID_COLUMN, ondelete='CASCADE'), primary_key=True
+    )
+    last_active_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    reported_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
 
 class Alert(Base):

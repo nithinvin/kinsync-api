@@ -20,6 +20,7 @@ from internal.models import (
     Base,
     CheckIn,
     Device,
+    LastActive,
     Pairing,
     PairingCode,
     Profile,
@@ -77,6 +78,7 @@ def test_deleting_an_elder_removes_everything_linked(run_statement: RunStatement
     run_statement(insert(PairingCode).values(elder_id=elder_id, code='123456', expires_at=now))
     run_statement(insert(Pairing).values(elder_id=elder_id, caregiver_id=caregiver_id))
     run_statement(insert(CheckIn).values(elder_id=elder_id, sequence=1, next_deadline_at=now))
+    run_statement(insert(LastActive).values(elder_id=elder_id, last_active_at=now))
     run_statement(
         insert(Alert).values(
             id=alert_id,

@@ -50,7 +50,7 @@ branch coverage ≥ 90% on `internal/`.
 - `internal/` — `config.py`, `logging_config.py`, `database.py`, `models.py` (all tables),
   `schemas.py`, `auth.py` (tokens, roles), `rate_limit.py`; `profiles.py` (row lock);
   `scheduler.py` → `escalation.py` (missed deadlines, retries) → `push.py` (FCM);
-  routers `health.py`, `devices.py`, `pairing.py`, `check_ins.py`, `alerts.py`
+  routers `health.py`, `devices.py`, `pairing.py`, `check_ins.py`, `last_active.py`, `alerts.py`
 - `migrations/` — Alembic; every change in `models.py` needs a migration
 - `tests/` — pytest; `conftest.py` has the fixtures `client`, `register`, `run_statement`
   and the helper `pair`

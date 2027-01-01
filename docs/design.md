@@ -17,9 +17,10 @@ internal/
 ├── auth.py              Device tokens, CurrentProfile / CurrentElder / CurrentCaregiver
 ├── rate_limit.py        In-memory limits for registration and failed code attempts
 ├── health.py            Router: GET /health, GET /health/db
-├── profiles.py          lock_profile(): one change at a time per profile
+├── profiles.py          lock_profile(): one change at a time per profile; forget_push_token()
 ├── devices.py           Router: POST /devices/register, PUT /devices/me/push-token, DELETE /devices/me
 ├── check_ins.py         Router: POST /heartbeat
+├── last_active.py       Router: PUT and DELETE /last-active, POST /last-active/{elder_id}/check
 ├── alerts.py            Router: GET /alerts, GET /alerts/{id}, POST /alerts/{id}/acknowledge
 ├── scheduler.py         Background task: one escalation check per minute
 ├── escalation.py        Missed deadlines → alerts → pushes with retries
@@ -69,6 +70,13 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 - **`google-auth` and `requests` instead of the Firebase Admin SDK**, because one HTTP call is all that
   is needed. Both block, so the call runs in a thread.
 - **Resolving is one conditional `UPDATE`**, so the first of several simultaneous calls wins.
+- **The last active time is separate from the heartbeat** and never touches `check_ins` or `alerts`, because
+  the phone also reports it without any new activity
+  ([ADR-0008](https://github.com/nithinvin/kinsync-docs/blob/main/design/decisions/0008-share-last-active-time.md)).
+  Switching off deletes the row; there is no separate "off" flag.
+- **A check is stored before the push is sent**, like an alert push, so no lock is held while waiting for
+  Google. The limit of one check in five minutes uses `pairings.last_checked_at` and therefore survives a
+  restart, unlike the limits in memory.
 - **Withdrawal deletes one row.** Foreign keys with `ON DELETE CASCADE` remove pairings, code,
   deadline, alerts and the device token. A new table with personal data must do the same.
 - **Failed code attempts are counted before the database is asked** and taken back on success.
@@ -81,6 +89,6 @@ Module dependencies are enforced by `tach` (`tach.toml`): `main` and
 
 ## Coming next in Phase-3
 
-Vacation mode in the Android app; the backend needs no change for it. See the
+The last active time in the Android app; the backend part is done. See the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md). Add new routers
 under `internal/` and update this layout and `tach.toml` together.

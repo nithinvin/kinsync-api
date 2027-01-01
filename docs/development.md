@@ -58,7 +58,7 @@ Configs live in `qa_tools/static_analysis/` (`pylintrc`, `pylintrc_tests`, `mypy
 ### Tests on PostgreSQL
 
 Run these before committing a change to `models.py`, `migrations/`, `pairing.py`,
-`check_ins.py`, `escalation.py` or `alerts.py`. The tests drop all tables, so the database name must end with `_test`.
+`check_ins.py`, `last_active.py`, `escalation.py` or `alerts.py`. The tests drop all tables, so the database name must end with `_test`.
 
 ```bash
 podman run -d --name kinsync-test-pg -e POSTGRES_USER=kinsync -e POSTGRES_PASSWORD=localtest \
