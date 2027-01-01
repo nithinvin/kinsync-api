@@ -44,7 +44,7 @@ This repo's own docs:
 Inside the same process a scheduler looks for missed deadlines every minute, opens alerts and pushes
 them to the caregivers.
 
-Next: the last active time in the Android app — see the
+Next: the full run-through for Review IV — see the
 [roadmap](https://github.com/nithinvin/kinsync-docs/blob/main/plan/roadmap.md).
 
 ## Quick start
